@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>ระบบเช็คประวัติซ่อมครุภัณฑ์</title>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+
+<style>
+body{font-family:"Google Sans",sans-serif;background:#eef2f5}
+.container{max-width:1300px;margin:20px auto;background:#fff;padding:20px;border-radius:14px}
+h2,h3{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+input,select,textarea,button{width:100%;padding:8px;font-family:"Google Sans",sans-serif}
+button{cursor:pointer;font-weight:500}
+table{width:100%;border-collapse:collapse;margin-top:15px;font-size:14px}
+th,td{border:1px solid #ccc;padding:6px;text-align:center}
+th{background:#e3f2fd}
+.badge{padding:4px 8px;border-radius:8px;color:#fff;font-size:12px}
+.done{background:#2e7d32}
+.fixing{background:#f9a825}
+.cancel{background:#c62828}
+.result-box{padding:10px;margin:10px 0;border-radius:10px;font-weight:500}
+.yes{background:#e8f5e9;color:#2e7d32}
+.no{background:#ffebee;color:#c62828}
+.actions button{width:auto;margin:2px}
+ul{text-align:left;margin:5px 0 0 20px}
+</style>
+</head>
+
+<body>
+<div class="container">
+<h2>🛠️ ระบบเช็คประวัติซ่อมครุภัณฑ์</h2>
+
+<h3>🔍 เช็คเลขครุภัณฑ์</h3>
+<input id="searchCode" placeholder="กรอกเลขครุภัณฑ์" onkeyup="checkAsset()">
+<div id="checkResult"></div>
+
+<hr>
+
+<h3>➕ เพิ่ม / แก้ไข รายการซ่อม</h3>
+<div class="grid">
+<input id="assetCode" placeholder="เลขครุภัณฑ์ *">
+<input id="assetName" placeholder="ชื่อครุภัณฑ์">
+<input id="repairDate" type="date">
+<input id="repairer" placeholder="ผู้ซ่อม">
+<input id="repairCost" type="number" placeholder="ค่าใช้จ่าย">
+<select id="repairStatus">
+<option>กำลังซ่อม</option>
+<option>ซ่อมแล้ว</option>
+<option>ยกเลิก</option>
+</select>
+<textarea id="problem" placeholder="อาการเสีย"></textarea>
+<textarea id="solution" placeholder="วิธีแก้ไข"></textarea>
+</div>
+
+<button onclick="saveRepair()">💾 บันทึกข้อมูล</button>
+
+<hr>
+
+<h3>📋 ประวัติการซ่อมทั้งหมด</h3>
+<table>
+<thead>
+<tr>
+<th>เลขครุภัณฑ์</th>
+<th>ชื่อ</th>
+<th>วันที่ซ่อม</th>
+<th>อาการ</th>
+<th>วิธีแก้</th>
+<th>ผู้ซ่อม</th>
+<th>ค่าใช้จ่าย</th>
+<th>สถานะ</th>
+<th>เสร็จงาน</th>
+<th>จัดการ</th>
+</tr>
+</thead>
+<tbody id="list"></tbody>
+</table>
+</div>
+
+<script>
+/* ===== UTIL ===== */
+const $ = id => document.getElementById(id);
+
+/* ===== DATA ===== */
+let repairs = JSON.parse(localStorage.getItem("repairsFinal")) || [];
+let editIndex = -1;
+
+/* ===== FORMAT DATE ===== */
+function formatDate(d){
+    return d ? new Date(d).toLocaleDateString("th-TH") : "-";
+}
+
+/* ===== SAVE ===== */
+function saveRepair(){
+    if(!$("assetCode").value.trim()){
+        alert("กรุณากรอกเลขครุภัณฑ์");
+        return;
+    }
+
+    const item = {
+        assetCode: $("assetCode").value.trim(),
+        assetName: $("assetName").value,
+        repairDate: $("repairDate").value,
+        problem: $("problem").value,
+        solution: $("solution").value,
+        repairer: $("repairer").value,
+        repairCost: Number($("repairCost").value||0),
+        repairStatus: $("repairStatus").value
+    };
+
+    editIndex === -1 ? repairs.push(item) : repairs[editIndex] = item;
+    editIndex = -1;
+
+    localStorage.setItem("repairsFinal", JSON.stringify(repairs));
+    clearForm();
+    render();
+    checkAsset();
+}
+
+/* ===== RENDER TABLE ===== */
+function render(){
+    $("list").innerHTML = "";
+    repairs.forEach((r,i)=>{
+        const cls =
+            r.repairStatus==="ซ่อมแล้ว" ? "done" :
+            r.repairStatus==="กำลังซ่อม" ? "fixing" : "cancel";
+
+        const finish =
+            r.repairStatus==="กำลังซ่อม"
+            ? `<input type="checkbox" onchange="markDone(${i})">`
+            : "✔️";
+
+        $("list").innerHTML += `
+        <tr>
+            <td>${r.assetCode}</td>
+            <td>${r.assetName}</td>
+            <td>${formatDate(r.repairDate)}</td>
+            <td>${r.problem}</td>
+            <td>${r.solution}</td>
+            <td>${r.repairer}</td>
+            <td>${r.repairCost.toLocaleString()}</td>
+            <td><span class="badge ${cls}">${r.repairStatus}</span></td>
+            <td>${finish}</td>
+            <td class="actions">
+                <button onclick="editRepair(${i})">✏️</button>
+                <button onclick="deleteRepair(${i})">🗑</button>
+            </td>
+        </tr>`;
+    });
+}
+
+/* ===== MARK DONE ===== */
+function markDone(i){
+    if(confirm("ยืนยันว่าซ่อมเสร็จแล้ว?")){
+        repairs[i].repairStatus = "ซ่อมแล้ว";
+        localStorage.setItem("repairsFinal", JSON.stringify(repairs));
+        render();
+        checkAsset();
+    }
+}
+
+/* ===== EDIT ===== */
+function editRepair(i){
+    const r = repairs[i];
+    $("assetCode").value = r.assetCode;
+    $("assetName").value = r.assetName;
+    $("repairDate").value = r.repairDate;
+    $("problem").value = r.problem;
+    $("solution").value = r.solution;
+    $("repairer").value = r.repairer;
+    $("repairCost").value = r.repairCost;
+    $("repairStatus").value = r.repairStatus;
+    editIndex = i;
+}
+
+/* ===== DELETE ===== */
+function deleteRepair(i){
+    if(confirm("ลบรายการนี้หรือไม่?")){
+        repairs.splice(i,1);
+        localStorage.setItem("repairsFinal", JSON.stringify(repairs));
+        render();
+        checkAsset();
+    }
+}
+
+/* ===== CHECK ASSET ===== */
+function checkAsset(){
+    const code = $("searchCode").value.trim();
+    if(!code){ $("checkResult").innerHTML=""; return; }
+
+    const found = repairs.filter(r=>r.assetCode===code);
+
+    if(!found.length){
+        $("checkResult").innerHTML =
+        `<div class="result-box no">❌ ไม่พบประวัติการซ่อม</div>`;
+    }else{
+        const last = found[found.length-1];
+        let history = "<ul>";
+        found.forEach((r,i)=>{
+            history += `<li>ครั้งที่ ${i+1} : ${formatDate(r.repairDate)} (${r.repairStatus})</li>`;
+        });
+        history += "</ul>";
+
+        $("checkResult").innerHTML = `
+        <div class="result-box yes">
+            ✅ พบประวัติ ${found.length} ครั้ง<br>
+            ชื่อครุภัณฑ์: <b>${last.assetName}</b><br>
+            วันที่ซ่อมล่าสุด: <b>${formatDate(last.repairDate)}</b><br>
+            สถานะล่าสุด: <b>${last.repairStatus}</b>
+            ${history}
+        </div>`;
+    }
+}
+
+/* ===== CLEAR ===== */
+function clearForm(){
+    document.querySelectorAll("input,textarea").forEach(e=>e.value="");
+    $("repairStatus").value = "กำลังซ่อม";
+}
+
+/* ===== INIT ===== */
+render();
+</script>
+</body>
+</html>
